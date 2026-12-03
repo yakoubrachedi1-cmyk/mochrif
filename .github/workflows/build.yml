@@ -148,7 +148,8 @@ jobs:
               val time: String = "",
               val teacher: String = "",
               val date: String = "",
-              val just: Int = 0
+              val just: Int = 0,
+              val stime: String = ""
           )
 
           val LABELS = listOf("غيابات التلاميذ", "غيابات الأساتذة", "الاستدعاءات", "ملاحظات خاصة")
@@ -208,7 +209,7 @@ jobs:
                           o.getLong("id"), o.getString("day"), o.getInt("cls"), o.getInt("type"),
                           o.optString("name"), o.optString("sub"), o.optInt("h1"), o.optInt("h2"),
                           o.optString("text"), o.optString("time"),
-                          o.optString("teacher"), o.optString("date"), o.optInt("just")
+                          o.optString("teacher"), o.optString("date"), o.optInt("just"), o.optString("stime")
                       )
                   }
               }
@@ -220,7 +221,7 @@ jobs:
                           JSONObject().put("id", x.id).put("day", x.day).put("cls", x.cls).put("type", x.type)
                               .put("name", x.name).put("sub", x.sub).put("h1", x.h1).put("h2", x.h2)
                               .put("text", x.text).put("time", x.time)
-                              .put("teacher", x.teacher).put("date", x.date).put("just", x.just)
+                              .put("teacher", x.teacher).put("date", x.date).put("just", x.just).put("stime", x.stime)
                       )
                   }
                   p(c).edit().putString("items", a.toString()).apply()
@@ -251,6 +252,7 @@ jobs:
           import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.platform.LocalLayoutDirection
           import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
           import androidx.compose.ui.unit.LayoutDirection
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
@@ -315,7 +317,7 @@ jobs:
               }
 
               Column(
-                  Modifier.fillMaxSize().background(Bg).padding(20.dp),
+                  Modifier.fillMaxSize().background(Bg).padding(16.dp),
                   verticalArrangement = Arrangement.spacedBy(12.dp)
               ) {
                   if (showLog) {
@@ -323,19 +325,23 @@ jobs:
                   } else if (cur == null) {
                       Column(
                           Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                          verticalArrangement = Arrangement.spacedBy(12.dp)
+                          verticalArrangement = Arrangement.spacedBy(8.dp)
                       ) {
-                          Text(dateAr(day), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
                           val sun = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
                               .plusWeeks(weekOffset.toLong())
                           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                              TextButton(onClick = { weekOffset -= 1; day = day.minusWeeks(1) }) {
-                                  Text("الأسبوع السابق", fontSize = 15.sp, color = Green)
-                              }
-                              Spacer(Modifier.weight(1f))
-                              TextButton(onClick = { weekOffset += 1; day = day.plusWeeks(1) }) {
-                                  Text("الأسبوع التالي", fontSize = 15.sp, color = Green)
-                              }
+                              TextButton(
+                                  onClick = { weekOffset -= 1; day = day.minusWeeks(1) },
+                                  contentPadding = PaddingValues(horizontal = 8.dp)
+                              ) { Text("أسبوع سابق", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Green) }
+                              Text(
+                                  dateAr(day), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                                  color = Ink, textAlign = TextAlign.Center
+                              )
+                              TextButton(
+                                  onClick = { weekOffset += 1; day = day.plusWeeks(1) },
+                                  contentPadding = PaddingValues(horizontal = 8.dp)
+                              ) { Text("أسبوع تالي", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Green) }
                           }
                           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                               for (k in 0..4) {
@@ -358,8 +364,8 @@ jobs:
                           for (i in 0..2) {
                               Column(
                                   Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
-                                      .clickable { cls = i; tab = 0 }.padding(14.dp),
-                                  verticalArrangement = Arrangement.spacedBy(8.dp)
+                                      .clickable { cls = i; tab = 0 }.padding(12.dp),
+                                  verticalArrangement = Arrangement.spacedBy(4.dp)
                               ) {
                                   Row(verticalAlignment = Alignment.CenterVertically) {
                                       Text(
@@ -370,24 +376,22 @@ jobs:
                                           Text("تعديل الاسم", fontSize = 14.sp, color = Green)
                                       }
                                   }
-                                  for (r in 0..1) {
-                                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                          for (t in r * 2..r * 2 + 1) {
-                                              Row(
-                                                  Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp))
-                                                      .background(Bg).padding(horizontal = 12.dp, vertical = 8.dp),
-                                                  verticalAlignment = Alignment.CenterVertically
-                                              ) {
-                                                  Text(
-                                                      cnt(list, d, i, t).toString(), fontSize = 26.sp,
-                                                      fontWeight = FontWeight.Bold, color = Green
-                                                  )
-                                                  Spacer(Modifier.width(10.dp))
-                                                  Text(
-                                                      LABELS[t], Modifier.weight(1f), fontSize = 15.sp,
-                                                      fontWeight = FontWeight.Bold, color = Ink
-                                                  )
-                                              }
+                                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                      for (t in 0..3) {
+                                          Column(
+                                              Modifier.weight(1f).heightIn(min = 82.dp).clip(RoundedCornerShape(12.dp))
+                                                  .background(Bg).padding(horizontal = 2.dp, vertical = 8.dp),
+                                              horizontalAlignment = Alignment.CenterHorizontally,
+                                              verticalArrangement = Arrangement.Center
+                                          ) {
+                                              Text(
+                                                  cnt(list, d, i, t).toString(), fontSize = 26.sp,
+                                                  fontWeight = FontWeight.Bold, color = Green
+                                              )
+                                              Text(
+                                                  LABELS[t], fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink,
+                                                  textAlign = TextAlign.Center, lineHeight = 16.sp
+                                              )
                                           }
                                       }
                                   }
@@ -413,7 +417,7 @@ jobs:
                                   val on = t == tab
                                   Row(
                                       Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                                      .background(if (on) Green else Color.White)
+                                          .background(if (on) Green else Color.White)
                                           .clickable { tab = t }.padding(horizontal = 12.dp),
                                       verticalAlignment = Alignment.CenterVertically
                                   ) {
@@ -483,7 +487,7 @@ jobs:
                               if (it.id == e.id) {
                                   e.copy(
                                       name = x.name, sub = x.sub, h1 = x.h1, h2 = x.h2, text = x.text,
-                                      teacher = x.teacher, date = x.date, just = x.just
+                                      teacher = x.teacher, date = x.date, just = x.just, stime = x.stime
                                   )
                               } else it
                           }
@@ -524,6 +528,11 @@ jobs:
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
+          import java.time.Instant
+          import java.time.LocalDate
+          import java.time.LocalTime
+          import java.time.ZoneOffset
+          import java.time.format.DateTimeFormatter
 
           @Composable
           fun AddDialog(tab: Int, old: Item?, defDate: String, onDismiss: () -> Unit, onSave: (Item) -> Unit) {
@@ -532,6 +541,12 @@ jobs:
               var text by remember { mutableStateOf(old?.text ?: "") }
               var teacher by remember { mutableStateOf(old?.teacher ?: "") }
               var date by remember { mutableStateOf(if (old != null && old.date.isNotBlank()) old.date else defDate) }
+              var stime by remember {
+                  mutableStateOf(
+                      if (old != null && old.stime.isNotBlank()) old.stime
+                      else LocalTime.now().let { String.format("%02d:%02d", it.hour, it.minute) }
+                  )
+              }
               var h1 by remember { mutableIntStateOf(old?.h1 ?: (if (tab == 0) 4 else 1)) }
               var h2 by remember { mutableIntStateOf(old?.h2 ?: 0) }
               var just by remember { mutableIntStateOf(if (old != null && old.just != 0) old.just else 2) }
@@ -570,7 +585,10 @@ jobs:
                               OutlinedTextField(sub, { sub = it }, singleLine = true, label = { Text("المادة") })
                           }
                           if (tab == 2) {
-                              OutlinedTextField(date, { date = it }, singleLine = true, label = { Text("التاريخ") })
+                              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  Box(Modifier.weight(1f)) { DateField(date) { date = it } }
+                                  Box(Modifier.weight(1f)) { TimeField(stime) { stime = it } }
+                              }
                           }
                           if (tab == 0) {
                               Pick("ساعات الصباح", 0, 4, h1) { h1 = it }
@@ -587,7 +605,8 @@ jobs:
                               onSave(
                                   Item(
                                       0, "", 0, tab, name.trim(), sub.trim(), h1, h2, text.trim(), "",
-                                      teacher.trim(), date.trim(), if (tab <= 1) just else 0
+                                      teacher.trim(), date.trim(), if (tab <= 1) just else 0,
+                                      if (tab == 2) stime else ""
                                   )
                               )
                           }
@@ -633,6 +652,69 @@ jobs:
                           Text("غير مبرر", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (v == 2) Color.White else Red)
                       }
                   }
+              }
+          }
+
+          @Composable
+          fun FieldBox(label: String, value: String, onClick: () -> Unit) {
+              Column(
+                  Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tint)
+                      .clickable { onClick() }.padding(12.dp)
+              ) {
+                  Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted)
+                  Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+              }
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun DateField(date: String, onPick: (String) -> Unit) {
+              var open by remember { mutableStateOf(false) }
+              FieldBox("التاريخ", date) { open = true }
+              if (open) {
+                  val init = runCatching { LocalDate.parse(date, DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
+                      .getOrDefault(LocalDate.now())
+                  val st = rememberDatePickerState(
+                      initialSelectedDateMillis = init.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                  )
+                  DatePickerDialog(
+                      onDismissRequest = { open = false },
+                      confirmButton = {
+                          TextButton(onClick = {
+                              st.selectedDateMillis?.let { ms ->
+                                  onPick(fmtDate(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()))
+                              }
+                              open = false
+                          }) { Text("موافق") }
+                      },
+                      dismissButton = { TextButton(onClick = { open = false }) { Text("إلغاء") } }
+                  ) { DatePicker(state = st) }
+              }
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun TimeField(time: String, onPick: (String) -> Unit) {
+              var open by remember { mutableStateOf(false) }
+              FieldBox("الوقت", time) { open = true }
+              if (open) {
+                  val p = time.split(":")
+                  val st = rememberTimePickerState(
+                      initialHour = p.getOrNull(0)?.toIntOrNull() ?: 8,
+                      initialMinute = p.getOrNull(1)?.toIntOrNull() ?: 0,
+                      is24Hour = true
+                  )
+                  AlertDialog(
+                      onDismissRequest = { open = false },
+                      confirmButton = {
+                          TextButton(onClick = {
+                              onPick(String.format("%02d:%02d", st.hour, st.minute))
+                              open = false
+                          }) { Text("موافق") }
+                      },
+                      dismissButton = { TextButton(onClick = { open = false }) { Text("إلغاء") } },
+                      text = { TimePicker(state = st) }
+                  )
               }
           }
           __EOF__
@@ -697,6 +779,7 @@ jobs:
                           if (x.teacher.isNotBlank()) Text("الأستاذ: " + x.teacher, fontSize = 16.sp, color = Ink)
                           if (x.sub.isNotBlank()) Text("المادة: " + x.sub, fontSize = 16.sp, color = Ink)
                           if (x.date.isNotBlank()) Text("التاريخ: " + x.date, fontSize = 16.sp, color = Ink)
+                          if (x.stime.isNotBlank()) Text("الوقت: " + x.stime, fontSize = 16.sp, color = Ink)
                       }
                       else -> {
                           Text(x.text, fontSize = 17.sp, color = Ink)
@@ -927,5 +1010,4 @@ jobs:
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk --title "مشرف - نسخة ${{ github.run_number }}" --notes "ثبّت ملف app-debug.apk على هاتف أندرويد"
-        
+        run: gh release create "v${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk --title "مشرف - نسخة ${{ github.run_number }}" --notes "ثبّت ملف app-debug.apk على هاتف 
