@@ -90,7 +90,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
-                  android:label="مساعد"
+                  android:label="مشرف"
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher_round"
                   android:supportsRtl="true"
@@ -145,7 +145,10 @@ jobs:
               val h1: Int = 0,
               val h2: Int = 0,
               val text: String = "",
-              val time: String = ""
+              val time: String = "",
+              val teacher: String = "",
+              val date: String = "",
+              val just: Int = 0
           )
 
           val LABELS = listOf("غيابات التلاميذ", "غيابات الأساتذة", "الاستدعاءات", "ملاحظات خاصة")
@@ -171,6 +174,22 @@ jobs:
           fun cnt(l: List<Item>, day: String, cls: Int, type: Int): Int =
               l.count { it.day == day && it.cls == cls && it.type == type }
 
+          fun fmtDate(d: LocalDate): String = String.format("%02d/%02d/%d", d.dayOfMonth, d.monthValue, d.year)
+
+          data class Tot(val name: String, val just: Int, val unjust: Int)
+
+          fun totals(l: List<Item>, cls: Int): List<Tot> =
+              l.filter { it.type == 0 && it.cls == cls }
+                  .groupBy { it.name.trim() }
+                  .map { (n, xs) ->
+                      Tot(
+                          n,
+                          xs.filter { it.just == 1 }.sumOf { it.h1 + it.h2 },
+                          xs.filter { it.just != 1 }.sumOf { it.h1 + it.h2 }
+                      )
+                  }
+                  .sortedBy { it.name }
+
           object Store {
               private fun p(c: Context) = c.getSharedPreferences("sup", Context.MODE_PRIVATE)
 
@@ -188,7 +207,8 @@ jobs:
                       Item(
                           o.getLong("id"), o.getString("day"), o.getInt("cls"), o.getInt("type"),
                           o.optString("name"), o.optString("sub"), o.optInt("h1"), o.optInt("h2"),
-                          o.optString("text"), o.optString("time")
+                          o.optString("text"), o.optString("time"),
+                          o.optString("teacher"), o.optString("date"), o.optInt("just")
                       )
                   }
               }
@@ -200,6 +220,7 @@ jobs:
                           JSONObject().put("id", x.id).put("day", x.day).put("cls", x.cls).put("type", x.type)
                               .put("name", x.name).put("sub", x.sub).put("h1", x.h1).put("h2", x.h2)
                               .put("text", x.text).put("time", x.time)
+                              .put("teacher", x.teacher).put("date", x.date).put("just", x.just)
                       )
                   }
                   p(c).edit().putString("items", a.toString()).apply()
@@ -218,7 +239,9 @@ jobs:
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.LazyColumn
           import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.rememberScrollState
           import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
           import androidx.compose.material3.*
           import androidx.compose.runtime.*
           import androidx.compose.ui.Alignment
@@ -228,7 +251,6 @@ jobs:
           import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.platform.LocalLayoutDirection
           import androidx.compose.ui.text.font.FontWeight
-          import androidx.compose.ui.text.style.TextAlign
           import androidx.compose.ui.unit.LayoutDirection
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
@@ -241,10 +263,13 @@ jobs:
 
           val Green = Color(0xFF0F6B5C)
           val Ink = Color(0xFF16302B)
-          val Muted = Color(0xFF5B6B67)
+          val Muted = Color(0xFF44524E)
           val Bg = Color(0xFFF3F5F4)
           val Tint = Color(0xFFE3EFEC)
           val Red = Color(0xFF8E2B2B)
+          val RedBtn = Color(0xFFB3261E)
+          val GreenSoft = Color(0xFFDDEFE6)
+          val RedSoft = Color(0xFFFBE4E1)
 
           class MainActivity : ComponentActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
@@ -270,6 +295,7 @@ jobs:
               var ren by remember { mutableStateOf<Int?>(null) }
               var editing by remember { mutableStateOf<Item?>(null) }
               var weekOffset by remember { mutableIntStateOf(0) }
+              var showLog by remember { mutableStateOf(false) }
               val d = day.toString()
               val cur = cls
 
@@ -284,79 +310,101 @@ jobs:
                   refreshWidget()
               }
 
-              BackHandler(enabled = cls != null) { cls = null }
+              BackHandler(enabled = cls != null || showLog) {
+                  if (showLog) showLog = false else cls = null
+              }
 
               Column(
                   Modifier.fillMaxSize().background(Bg).padding(20.dp),
                   verticalArrangement = Arrangement.spacedBy(12.dp)
               ) {
-                  if (cur == null) {
-                      Text(dateAr(day), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
-                      val sun = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
-                          .plusWeeks(weekOffset.toLong())
-                      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                          TextButton(onClick = { weekOffset -= 1; day = day.minusWeeks(1) }) {
-                              Text("الأسبوع السابق", color = Green)
+                  if (showLog) {
+                      LogScreen(list, names) { showLog = false }
+                  } else if (cur == null) {
+                      Column(
+                          Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                          verticalArrangement = Arrangement.spacedBy(12.dp)
+                      ) {
+                          Text(dateAr(day), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+                          val sun = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+                              .plusWeeks(weekOffset.toLong())
+                          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                              TextButton(onClick = { weekOffset -= 1; day = day.minusWeeks(1) }) {
+                                  Text("الأسبوع السابق", fontSize = 15.sp, color = Green)
+                              }
+                              Spacer(Modifier.weight(1f))
+                              TextButton(onClick = { weekOffset += 1; day = day.plusWeeks(1) }) {
+                                  Text("الأسبوع التالي", fontSize = 15.sp, color = Green)
+                              }
                           }
-                          Spacer(Modifier.weight(1f))
-                          TextButton(onClick = { weekOffset += 1; day = day.plusWeeks(1) }) {
-                              Text("الأسبوع التالي", color = Green)
+                          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                              for (k in 0..4) {
+                                  val x = sun.plusDays(k.toLong())
+                                  val on = x == day
+                                  Column(
+                                      Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                          .background(if (on) Green else Color.White)
+                                          .clickable { day = x }.padding(vertical = 8.dp),
+                                      horizontalAlignment = Alignment.CenterHorizontally
+                                  ) {
+                                      Text(SHORT[x.dayOfWeek.value], fontSize = 13.sp, color = if (on) Color.White else Ink)
+                                      Text(
+                                          x.dayOfMonth.toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                          color = if (on) Color.White else Ink
+                                      )
+                                  }
+                              }
                           }
-                      }
-                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                          for (k in 0..4) {
-                              val x = sun.plusDays(k.toLong())
-                              val on = x == day
+                          for (i in 0..2) {
                               Column(
-                                  Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                      .background(if (on) Green else Color.White)
-                                      .clickable { day = x }.padding(vertical = 8.dp),
-                                  horizontalAlignment = Alignment.CenterHorizontally
+                                  Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
+                                      .clickable { cls = i; tab = 0 }.padding(14.dp),
+                                  verticalArrangement = Arrangement.spacedBy(8.dp)
                               ) {
-                                  Text(SHORT[x.dayOfWeek.value], fontSize = 12.sp, color = if (on) Color.White else Ink)
-                                  Text(
-                                      x.dayOfMonth.toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                                      color = if (on) Color.White else Ink
-                                  )
-                              }
-                          }
-                      }
-                      for (i in 0..2) {
-                          Column(
-                              Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
-                                  .clickable { cls = i; tab = 0 }.padding(14.dp),
-                              verticalArrangement = Arrangement.spacedBy(8.dp)
-                          ) {
-                              Row(verticalAlignment = Alignment.CenterVertically) {
-                                  Text(
-                                      names[i], Modifier.weight(1f), fontSize = 18.sp,
-                                      fontWeight = FontWeight.Bold, color = Ink
-                                  )
-                                  TextButton(onClick = { ren = i }) { Text("تعديل الاسم", color = Green) }
-                              }
-                              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                  for (t in 0..3) {
-                                      Column(
-                                          Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Bg)
-                                              .padding(vertical = 8.dp),
-                                          horizontalAlignment = Alignment.CenterHorizontally
-                                      ) {
-                                          Text(
-                                              cnt(list, d, i, t).toString(), fontSize = 22.sp,
-                                              fontWeight = FontWeight.Bold, color = Green
-                                          )
-                                          Text(LABELS[t], fontSize = 12.sp, color = Muted, textAlign = TextAlign.Center)
+                                  Row(verticalAlignment = Alignment.CenterVertically) {
+                                      Text(
+                                          names[i], Modifier.weight(1f), fontSize = 20.sp,
+                                          fontWeight = FontWeight.Bold, color = Ink
+                                      )
+                                      TextButton(onClick = { ren = i }) {
+                                          Text("تعديل الاسم", fontSize = 14.sp, color = Green)
+                                      }
+                                  }
+                                  for (r in 0..1) {
+                                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                          for (t in r * 2..r * 2 + 1) {
+                                              Row(
+                                                  Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp))
+                                                      .background(Bg).padding(horizontal = 12.dp, vertical = 8.dp),
+                                                  verticalAlignment = Alignment.CenterVertically
+                                              ) {
+                                                  Text(
+                                                      cnt(list, d, i, t).toString(), fontSize = 26.sp,
+                                                      fontWeight = FontWeight.Bold, color = Green
+                                                  )
+                                                  Spacer(Modifier.width(10.dp))
+                                                  Text(
+                                                      LABELS[t], Modifier.weight(1f), fontSize = 15.sp,
+                                                      fontWeight = FontWeight.Bold, color = Ink
+                                                  )
+                                              }
+                                          }
                                       }
                                   }
                               }
                           }
+                          Button(
+                              onClick = { showLog = true },
+                              modifier = Modifier.fillMaxWidth().height(52.dp),
+                              colors = ButtonDefaults.buttonColors(containerColor = Green)
+                          ) { Text("سجل الغيابات والمجاميع", fontSize = 16.sp) }
                       }
                   } else {
                       Row(verticalAlignment = Alignment.CenterVertically) {
-                          TextButton(onClick = { cls = null }) { Text("رجوع", color = Green) }
+                          TextButton(onClick = { cls = null }) { Text("رجوع", fontSize = 16.sp, color = Green) }
                           Column {
                               Text(names[cur], fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
-                              Text(dateAr(day), fontSize = 14.sp, color = Muted)
+                              Text(dateAr(day), fontSize = 15.sp, color = Muted)
                           }
                       }
                       for (r in 0..1) {
@@ -364,17 +412,17 @@ jobs:
                               for (t in r * 2..r * 2 + 1) {
                                   val on = t == tab
                                   Row(
-                                      Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-                                          .background(if (on) Green else Color.White)
-                                          .clickable { tab = t }.padding(horizontal = 14.dp),
+                                      Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                                      .background(if (on) Green else Color.White)
+                                          .clickable { tab = t }.padding(horizontal = 12.dp),
                                       verticalAlignment = Alignment.CenterVertically
                                   ) {
                                       Text(
-                                          LABELS[t], Modifier.weight(1f), fontSize = 14.sp,
+                                          LABELS[t], Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                           color = if (on) Color.White else Ink
                                       )
                                       Text(
-                                          cnt(list, d, cur, t).toString(), fontSize = 18.sp,
+                                          cnt(list, d, cur, t).toString(), fontSize = 20.sp,
                                           fontWeight = FontWeight.Bold, color = if (on) Color.White else Green
                                       )
                                   }
@@ -383,39 +431,19 @@ jobs:
                       }
                       LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           items(list.filter { it.day == d && it.cls == cur && it.type == tab }) { x ->
-                              Row(
+                              Column(
                                   Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
-                                      .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                                  verticalAlignment = Alignment.CenterVertically
+                                      .padding(start = 14.dp, top = 10.dp, bottom = 2.dp, end = 8.dp)
                               ) {
-                                  Column(Modifier.weight(1f)) {
-                                      when (tab) {
-                                          0 -> {
-                                              Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                              Text(names[cur], fontSize = 13.sp, color = Muted)
-                                              Text(studentHours(x.h1, x.h2), fontSize = 14.sp, color = Ink)
-                                          }
-                                          1 -> {
-                                              Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                              Text(x.sub, fontSize = 13.sp, color = Muted)
-                                              Text(hrs(x.h1), fontSize = 14.sp, color = Ink)
-                                          }
-                                          2 -> {
-                                              Text(x.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                              Text(names[cur], fontSize = 13.sp, color = Muted)
-                                          }
-                                          else -> {
-                                              Text(x.text, fontSize = 15.sp, color = Ink)
-                                              Text(
-                                                  listOf(x.name, x.time).filter { it.isNotBlank() }.joinToString(" · "),
-                                                  fontSize = 13.sp, color = Muted
-                                              )
-                                          }
+                                  ItemBody(x, names[cur])
+                                  Row(Modifier.fillMaxWidth()) {
+                                      Spacer(Modifier.weight(1f))
+                                      TextButton(onClick = { editing = x }) {
+                                          Text("تعديل", fontSize = 15.sp, color = Green)
                                       }
-                                  }
-                                  TextButton(onClick = { editing = x }) { Text("تعديل", color = Green) }
-                                  TextButton(onClick = { commit(list.filter { it.id != x.id }) }) {
-                                      Text("حذف", color = Red)
+                                      TextButton(onClick = { commit(list.filter { it.id != x.id }) }) {
+                                          Text("حذف", fontSize = 15.sp, color = Red)
+                                      }
                                   }
                               }
                           }
@@ -449,10 +477,15 @@ jobs:
               }
 
               editing?.let { e ->
-                  AddDialog(e.type, e, { editing = null }) { x ->
+                  AddDialog(e.type, e, e.date, { editing = null }) { x ->
                       commit(
                           list.map {
-                              if (it.id == e.id) e.copy(name = x.name, sub = x.sub, h1 = x.h1, h2 = x.h2, text = x.text) else it
+                              if (it.id == e.id) {
+                                  e.copy(
+                                      name = x.name, sub = x.sub, h1 = x.h1, h2 = x.h2, text = x.text,
+                                      teacher = x.teacher, date = x.date, just = x.just
+                                  )
+                              } else it
                           }
                       )
                       editing = null
@@ -460,7 +493,7 @@ jobs:
               }
 
               if (adding && cur != null) {
-                  AddDialog(tab, null, { adding = false }) { x ->
+                  AddDialog(tab, null, fmtDate(day), { adding = false }) { x ->
                       val t = LocalTime.now()
                       commit(
                           list + x.copy(
@@ -472,14 +505,36 @@ jobs:
                   }
               }
           }
+          __EOF__
+          cat > app/src/main/java/com/supervisor/app/Dialogs.kt <<'__EOF__'
+          package com.supervisor.app
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
 
           @Composable
-          fun AddDialog(tab: Int, old: Item?, onDismiss: () -> Unit, onSave: (Item) -> Unit) {
+          fun AddDialog(tab: Int, old: Item?, defDate: String, onDismiss: () -> Unit, onSave: (Item) -> Unit) {
               var name by remember { mutableStateOf(old?.name ?: "") }
               var sub by remember { mutableStateOf(old?.sub ?: "") }
               var text by remember { mutableStateOf(old?.text ?: "") }
+              var teacher by remember { mutableStateOf(old?.teacher ?: "") }
+              var date by remember { mutableStateOf(if (old != null && old.date.isNotBlank()) old.date else defDate) }
               var h1 by remember { mutableIntStateOf(old?.h1 ?: (if (tab == 0) 4 else 1)) }
               var h2 by remember { mutableIntStateOf(old?.h2 ?: 0) }
+              var just by remember { mutableIntStateOf(if (old != null && old.just != 0) old.just else 2) }
               val ok = when (tab) {
                   0 -> name.isNotBlank() && h1 + h2 > 0
                   3 -> text.isNotBlank()
@@ -487,9 +542,14 @@ jobs:
               }
               AlertDialog(
                   onDismissRequest = onDismiss,
-                  title = { Text(if (old == null) ADD[tab].removePrefix("+ ") else "تعديل") },
+                  title = {
+                      Text(
+                          if (old == null) ADD[tab].removePrefix("+ ") else "تعديل",
+                          fontSize = 20.sp, fontWeight = FontWeight.Bold
+                      )
+                  },
                   text = {
-                      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           if (tab == 3) OutlinedTextField(text, { text = it }, label = { Text("الملاحظة") })
                           OutlinedTextField(
                               name, { name = it }, singleLine = true,
@@ -503,35 +563,213 @@ jobs:
                                   )
                               }
                           )
-                          if (tab == 1) OutlinedTextField(sub, { sub = it }, singleLine = true, label = { Text("المادة") })
+                          if (tab == 2) {
+                              OutlinedTextField(teacher, { teacher = it }, singleLine = true, label = { Text("اسم الأستاذ") })
+                          }
+                          if (tab == 1 || tab == 2) {
+                              OutlinedTextField(sub, { sub = it }, singleLine = true, label = { Text("المادة") })
+                          }
+                          if (tab == 2) {
+                              OutlinedTextField(date, { date = it }, singleLine = true, label = { Text("التاريخ") })
+                          }
                           if (tab == 0) {
                               Pick("ساعات الصباح", 0, 4, h1) { h1 = it }
                               Pick("ساعات المساء", 0, 4, h2) { h2 = it }
                           }
                           if (tab == 1) Pick("عدد الساعات", 1, 8, h1) { h1 = it }
+                          if (tab <= 1) JustPick(just) { just = it }
                       }
                   },
                   confirmButton = {
                       TextButton(
                           enabled = ok,
-                          onClick = { onSave(Item(0, "", 0, tab, name.trim(), sub.trim(), h1, h2, text.trim())) }
-                      ) { Text("حفظ") }
+                          onClick = {
+                              onSave(
+                                  Item(
+                                      0, "", 0, tab, name.trim(), sub.trim(), h1, h2, text.trim(), "",
+                                      teacher.trim(), date.trim(), if (tab <= 1) just else 0
+                                  )
+                              )
+                          }
+                      ) { Text("حفظ", fontSize = 16.sp) }
                   },
-                  dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+                  dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", fontSize = 16.sp) } }
               )
           }
 
           @Composable
           fun Pick(label: String, min: Int, max: Int, v: Int, set: (Int) -> Unit) {
               Column {
-                  Text(label, fontSize = 13.sp, color = Muted)
+                  Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Muted)
                   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                       for (k in min..max) {
                           Box(
                               Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
                                   .background(if (k == v) Green else Tint).clickable { set(k) },
                               contentAlignment = Alignment.Center
-                          ) { Text(k.toString(), color = if (k == v) Color.White else Ink) }
+                          ) { Text(k.toString(), fontSize = 16.sp, color = if (k == v) Color.White else Ink) }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun JustPick(v: Int, set: (Int) -> Unit) {
+              Column {
+                  Text("حالة الغياب", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Muted)
+                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Box(
+                          Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp))
+                              .background(if (v == 1) Green else GreenSoft).clickable { set(1) },
+                          contentAlignment = Alignment.Center
+                      ) {
+                          Text("مبرر", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (v == 1) Color.White else Green)
+                      }
+                      Box(
+                          Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp))
+                              .background(if (v == 2) RedBtn else RedSoft).clickable { set(2) },
+                          contentAlignment = Alignment.Center
+                      ) {
+                          Text("غير مبرر", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (v == 2) Color.White else Red)
+                      }
+                  }
+              }
+          }
+          __EOF__
+          cat > app/src/main/java/com/supervisor/app/Log.kt <<'__EOF__'
+          package com.supervisor.app
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import java.time.LocalDate
+
+          @Composable
+          fun StatusChip(just: Int) {
+              val ok = just == 1
+              Box(
+                  Modifier.clip(RoundedCornerShape(999.dp)).background(if (ok) GreenSoft else RedSoft)
+                      .padding(horizontal = 12.dp, vertical = 4.dp)
+              ) {
+                  Text(
+                      if (ok) "مبرر" else "غير مبرر", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                      color = if (ok) Green else Red
+                  )
+              }
+          }
+
+          @Composable
+          fun ItemBody(x: Item, clsName: String) {
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  when (x.type) {
+                      0 -> {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              Text(x.name, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                              StatusChip(x.just)
+                          }
+                          Text(clsName, fontSize = 15.sp, color = Muted)
+                          Text(studentHours(x.h1, x.h2), fontSize = 16.sp, color = Ink)
+                      }
+                      1 -> {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              Text(x.name, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                              StatusChip(x.just)
+                          }
+                          Text(x.sub, fontSize = 15.sp, color = Muted)
+                          Text(hrs(x.h1), fontSize = 16.sp, color = Ink)
+                      }
+                      2 -> {
+                          Text(x.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                          Text(clsName, fontSize = 15.sp, color = Muted)
+                          if (x.teacher.isNotBlank()) Text("الأستاذ: " + x.teacher, fontSize = 16.sp, color = Ink)
+                          if (x.sub.isNotBlank()) Text("المادة: " + x.sub, fontSize = 16.sp, color = Ink)
+                          if (x.date.isNotBlank()) Text("التاريخ: " + x.date, fontSize = 16.sp, color = Ink)
+                      }
+                      else -> {
+                          Text(x.text, fontSize = 17.sp, color = Ink)
+                          Text(
+                              listOf(x.name, x.time).filter { it.isNotBlank() }.joinToString(" · "),
+                              fontSize = 15.sp, color = Muted
+                          )
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun Pill(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+              Box(
+                  modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                      .background(if (on) Green else Color.White).clickable { onClick() }.padding(horizontal = 4.dp),
+                  contentAlignment = Alignment.Center
+              ) {
+                  Text(
+                      text, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                      color = if (on) Color.White else Ink
+                  )
+              }
+          }
+
+          @Composable
+          fun LogScreen(list: List<Item>, names: List<String>, onBack: () -> Unit) {
+              var c by remember { mutableIntStateOf(0) }
+              var t by remember { mutableIntStateOf(0) }
+              val tl = listOf("غيابات التلاميذ", "غيابات الأساتذة", "المجاميع")
+              Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                      TextButton(onClick = onBack) { Text("رجوع", fontSize = 16.sp, color = Green) }
+                      Text("سجل الغيابات", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                  }
+                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      for (i in 0..2) Pill(names[i], c == i, Modifier.weight(1f)) { c = i }
+                  }
+                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      for (k in 0..2) Pill(tl[k], t == k, Modifier.weight(1f)) { t = k }
+                  }
+                  LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      if (t == 2) {
+                          val tot = totals(list, c)
+                          if (tot.isEmpty()) item { Text("لا توجد غيابات مسجلة بعد", fontSize = 16.sp, color = Muted) }
+                          items(tot) { r ->
+                              Column(
+                                  Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+                                      .padding(14.dp),
+                                  verticalArrangement = Arrangement.spacedBy(4.dp)
+                              ) {
+                                  Text(r.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                  Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                      Text("مبررة: " + hrs(r.just), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Green)
+                                      Text("غير مبررة: " + hrs(r.unjust), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Red)
+                                  }
+                              }
+                          }
+                      } else {
+                          val rows = list.filter { it.cls == c && it.type == t }
+                              .sortedWith(compareByDescending<Item> { it.day }.thenByDescending { it.id })
+                          if (rows.isEmpty()) item { Text("لا توجد غيابات مسجلة بعد", fontSize = 16.sp, color = Muted) }
+                          items(rows) { x ->
+                              Column(
+                                  Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+                                      .padding(14.dp),
+                                  verticalArrangement = Arrangement.spacedBy(4.dp)
+                              ) {
+                                  Text(dateAr(LocalDate.parse(x.day)), fontSize = 14.sp, color = Muted)
+                                  ItemBody(x, names[c])
+                              }
+                          }
                       }
                   }
               }
@@ -602,7 +840,7 @@ jobs:
                               for (l in WL) {
                                   Text(
                                       l, GlanceModifier.defaultWeight(),
-                                      style = TextStyle(fontSize = 11.sp, color = ColorProvider(Muted), textAlign = TextAlign.Center)
+                                      style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Ink), textAlign = TextAlign.Center)
                                   )
                               }
                           }
@@ -611,7 +849,7 @@ jobs:
                               Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                   Text(
                                       names[i], GlanceModifier.width(84.dp), maxLines = 1,
-                                      style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Ink))
+                                      style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Ink))
                                   )
                                   for (t in 0..3) {
                                       Text(
@@ -689,5 +927,5 @@ jobs:
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk --title "مساعد - نسخة ${{ github.run_number }}" --notes "ثبّت ملف app-debug.apk على هاتف أندرويد"
+        run: gh release create "v${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk --title "مشرف - نسخة ${{ github.run_number }}" --notes "ثبّت ملف app-debug.apk على هاتف أندرويد"
         
